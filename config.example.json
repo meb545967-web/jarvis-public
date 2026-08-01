@@ -1,0 +1,17 @@
+{
+  "picovoice_access_key": "PASTE_YOUR_PICOVOICE_KEY_HERE",
+  "wake_word_path": "C:\\Jarvis\\jarvis_windows.ppn",
+  "anthropic_api_key": "PASTE_YOUR_ANTHROPIC_API_KEY_HERE",
+  "claude_model": "claude-sonnet-5",
+  "vault_path": "C:\\Users\\YOUR_USERNAME\\Obsidian\\Vault\\Daily Notes",
+  "whisper_model_size": "base",
+  "tts_rate": 175,
+  "test_mode": true,
+
+  "standards": {
+    "example_lift_target": "e.g. bodyweight x6",
+    "bodyweight_lbs": 0,
+    "weekly_revenue_targets": {"1_client": 0, "3_clients": 0},
+    "daily_call_goal": 0
+  }
+}

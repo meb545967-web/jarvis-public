@@ -1,0 +1,14 @@
+# Never commit real secrets or personal data
+config.json
+
+# Wake word model files (personal Picovoice account artifacts)
+*.ppn
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Temp audio recordings
+*.wav
