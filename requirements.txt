@@ -1,4 +1,6 @@
-pvporcupine==3.0.2
+openwakeword==0.6.0
+numpy
+onnxruntime
 pyaudio==0.2.14
 faster-whisper==1.0.3
 anthropic>=0.40.0

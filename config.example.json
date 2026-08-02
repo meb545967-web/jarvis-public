@@ -1,11 +1,10 @@
 {
-  "picovoice_access_key": "PASTE_YOUR_PICOVOICE_KEY_HERE",
-  "wake_word_path": "C:\\Jarvis\\jarvis_windows.ppn",
   "anthropic_api_key": "PASTE_YOUR_ANTHROPIC_API_KEY_HERE",
   "claude_model": "claude-sonnet-5",
   "vault_path": "C:\\Users\\YOUR_USERNAME\\Obsidian\\Vault\\Daily Notes",
   "whisper_model_size": "base",
   "tts_rate": 175,
+  "wakeword_threshold": 0.5,
   "test_mode": true,
 
   "standards": {

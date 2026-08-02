@@ -1,8 +1,9 @@
 """
 Jarvis - always-on voice assistant for Windows.
-Listens for a custom wake word, transcribes what you say locally,
-sends it + today's vault note to Claude, speaks the reply back,
-and appends structured logs to your Obsidian vault.
+Listens for the wake phrase "hey jarvis" (via openWakeWord, free/local,
+no account needed), transcribes what you say locally, sends it + today's
+vault note to Claude, speaks the reply back, and appends structured logs
+to your Obsidian vault.
 
 Run this once, leave it running in the background (see SETUP.md
 for making it start automatically and stay alive).
@@ -10,16 +11,20 @@ for making it start automatically and stay alive).
 
 import json
 import os
-import struct
 import datetime
 import wave
 import tempfile
 
+import numpy as np
 import pyaudio
-import pvporcupine
+import openwakeword
+from openwakeword.model import Model as OWWModel
 import pyttsx3
 from faster_whisper import WhisperModel
 from anthropic import Anthropic
+
+WAKEWORD_MODEL_NAME = "hey_jarvis"
+WAKEWORD_FRAME_SAMPLES = 1280  # openWakeWord wants multiples of 80ms @ 16kHz
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
 
@@ -130,18 +135,22 @@ def fake_claude_response(user_said):
 def main():
     cfg = load_config()
     test_mode = cfg.get("test_mode", False)
+    wakeword_threshold = cfg.get("wakeword_threshold", 0.5)
 
-    porcupine = pvporcupine.create(
-        access_key=cfg["picovoice_access_key"],
-        keyword_paths=[cfg["wake_word_path"]],
-    )
+    # One-time (idempotent) download of the melspectrogram/embedding/VAD
+    # models plus the "hey jarvis" wakeword model. No account, no API key -
+    # these are public files served from GitHub release assets.
+    print("Checking for openWakeWord models (first run downloads a few MB)...")
+    openwakeword.utils.download_models([WAKEWORD_MODEL_NAME])
+    oww_model = OWWModel(wakeword_models=[WAKEWORD_MODEL_NAME], inference_framework="onnx")
+
     pa = pyaudio.PyAudio()
     audio_stream = pa.open(
-        rate=porcupine.sample_rate,
+        rate=16000,
         channels=1,
         format=pyaudio.paInt16,
         input=True,
-        frames_per_buffer=porcupine.frame_length,
+        frames_per_buffer=WAKEWORD_FRAME_SAMPLES,
     )
 
     whisper_model = WhisperModel(cfg["whisper_model_size"], device="cpu", compute_type="int8")
@@ -155,20 +164,20 @@ def main():
     else:
         anthropic_client = Anthropic(api_key=cfg["anthropic_api_key"])
 
-    print("Jarvis is listening. Say the wake word...")
+    print("Jarvis is listening. Say \"hey jarvis\"...")
 
     try:
         while True:
-            pcm = audio_stream.read(porcupine.frame_length, exception_on_overflow=False)
-            pcm_unpacked = struct.unpack_from("h" * porcupine.frame_length, pcm)
+            pcm_bytes = audio_stream.read(WAKEWORD_FRAME_SAMPLES, exception_on_overflow=False)
+            pcm = np.frombuffer(pcm_bytes, dtype=np.int16)
 
-            keyword_index = porcupine.process(pcm_unpacked)
-            if keyword_index >= 0:
+            prediction = oww_model.predict(pcm)
+            if prediction[WAKEWORD_MODEL_NAME] > wakeword_threshold:
                 print("Wake word detected. Listening...")
                 try:
                     wav_path = record_until_silence(
-                        audio_stream, porcupine.frame_length, pa,
-                        rate=porcupine.sample_rate,
+                        audio_stream, WAKEWORD_FRAME_SAMPLES, pa,
+                        rate=16000,
                     )
                     said = transcribe(whisper_model, wav_path)
                     os.remove(wav_path)
@@ -208,7 +217,6 @@ def main():
     finally:
         audio_stream.close()
         pa.terminate()
-        porcupine.delete()
 
 
 if __name__ == "__main__":

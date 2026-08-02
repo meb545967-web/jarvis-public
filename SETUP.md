@@ -14,13 +14,11 @@ Exact steps, in order. Do them in this sequence — each one depends on the last
    ```
    Should print `Python 3.11.x`.
 
-## 2. Get a Picovoice account + wake word file
+## 2. Wake word — nothing to set up
 
-1. Go to console.picovoice.ai, sign up free.
-2. Copy your **AccessKey** from the dashboard — you'll paste this into config.json later.
-3. Go to the "Porcupine" product tab → "Create Wake Word."
-4. Type `Jarvis` (or whatever word you want), select **Windows** as the platform.
-5. It trains a model and gives you a `.ppn` file to download. Save it somewhere permanent, e.g. `C:\Jarvis\jarvis_windows.ppn`.
+Jarvis uses **openWakeWord**, a free, open-source, offline wake-word engine — no account, no signup, no API key. (We originally planned to use Picovoice Porcupine for this, but its signup form requires a "company" email and rejects every personal email provider we tried, including Gmail, ProtonMail, and GMX — a real dead end for anyone without their own business domain. openWakeWord sidesteps that completely.)
+
+It ships a ready-made pretrained model for the phrase **"hey jarvis"** — so the wake phrase is "hey jarvis" instead of just "Jarvis." The model files (a few MB) download automatically and silently the first time you run `jarvis.py`, straight from public GitHub release assets. Nothing for you to do here.
 
 ## 3. Get an Anthropic API key
 
@@ -33,12 +31,11 @@ Exact steps, in order. Do them in this sequence — each one depends on the last
 1. Create `C:\Jarvis` if it doesn't exist, and copy all four files there: `jarvis.py`, `jarvis_recap.py`, `requirements.txt`, `config.json` (already filled in with your vault path and standards).
    **Don't run the project out of a OneDrive-synced folder.** These scripts write to a log file continuously while running, and OneDrive's background sync / "Files On-Demand" placeholders can lock or re-hydrate files mid-write, causing random crashes. `C:\Jarvis` (a plain local folder) avoids that entirely.
 2. Open `config.json` in Notepad and fill in:
-   - `picovoice_access_key` — from step 2
-   - `wake_word_path` — full path to your `.ppn` file
    - `anthropic_api_key` — from step 3 (skip this for now if you just want to test the mic/wake-word pipeline first — see the test mode note below)
    - `vault_path` — already set to your Obsidian daily notes folder, double check it's right
+   - `wakeword_threshold` — already set to `0.5` (the recommended default). Lower it if "hey jarvis" isn't triggering; raise it if it triggers on its own too often.
 
-**Test mode:** `config.json` ships with `"test_mode": true`. In this mode `jarvis.py` never calls Anthropic — it just echoes back what it heard so you can confirm your mic, wake word, and transcription work end to end using only the free Picovoice key. Once that's confirmed and you have a real Anthropic key, set `"test_mode": false` to get real logging and replies. (`jarvis_recap.py` — the morning/nightly brief — always needs the real key; test mode only covers the live wake-word assistant.)
+**Test mode:** `config.json` ships with `"test_mode": true`. In this mode `jarvis.py` never calls Anthropic — it just echoes back what it heard so you can confirm your mic, wake word, and transcription work end to end with zero API keys and zero cost. Once that's confirmed and you have a real Anthropic key, set `"test_mode": false` to get real logging and replies. (`jarvis_recap.py` — the morning/nightly brief — always needs the real key; test mode only covers the live wake-word assistant.)
 
 ## 5. Install the Python packages
 
@@ -56,10 +53,11 @@ Exact steps, in order. Do them in this sequence — each one depends on the last
    ```
    python jarvis.py
    ```
-2. It should print "Jarvis is listening." Say your wake word out loud.
-3. It should print "Wake word detected," then listen for ~6 seconds — say something like "logged four calls today."
-4. It should transcribe it, speak a reply, and you should see a new file appear in your vault folder named today's date.
-5. If it doesn't detect the wake word: your mic might not be the default input device — check Windows Sound Settings.
+2. First run only: it'll print "Checking for openWakeWord models..." and download a few MB from GitHub — needs internet this one time, then works fully offline after.
+3. It should print `Jarvis is listening. Say "hey jarvis"...`. Say **"hey jarvis"** out loud (not just "Jarvis").
+4. It should print "Wake word detected," then listen for ~6 seconds — say something like "logged four calls today."
+5. It should transcribe it, speak a reply, and you should see a new file appear in your vault folder named today's date.
+6. If it doesn't detect the wake word: your mic might not be the default input device — check Windows Sound Settings. You can also lower `wakeword_threshold` in `config.json` (e.g. to `0.4`) if it's consistently missing you.
 
 ## 7. Set it to start automatically and stay running
 
@@ -87,12 +85,13 @@ Exact steps, in order. Do them in this sequence — each one depends on the last
 
 ## What you now have
 
-- Say "Jarvis" anytime your PC is on → it listens, logs what you say into today's vault note, talks back.
+- Say "hey jarvis" anytime your PC is on → it listens, logs what you say into today's vault note, talks back.
 - Every morning at your set time → speaks a brief based on yesterday.
 - Every night at your set time → speaks a recap scored against your standards, referencing the last 7 days.
 
 ## Fixed since first draft
 
+- **Picovoice signup was a dead end**: its form requires a "company" email and rejects every free/personal email provider (confirmed by testing Gmail, ProtonMail, and GMX directly against it) — no viable path for someone without a business domain. Replaced Porcupine with **openWakeWord**: free, open-source, no account, no signup, ships a ready "hey jarvis" model out of the box. This also means `config.json` no longer needs `picovoice_access_key` or `wake_word_path` at all.
 - **Two competing mic streams**: the original code opened a second audio stream to record your answer while the wake-word stream was still open on the same device — could fail with a "device busy" error on some Windows audio drivers. Now it reuses the one open stream.
 - **One bad API call used to kill the whole listener**: `jarvis.py` had no error handling around transcription/Claude calls, so a dropped connection or API hiccup would crash the always-on process and it would stop listening until you manually restarted it. Now errors are caught, spoken/logged, and it keeps listening.
 - **Pinned `anthropic==0.34.2`** was roughly two years stale (current is 0.116+). Bumped the requirement floor.
@@ -102,5 +101,7 @@ Exact steps, in order. Do them in this sequence — each one depends on the last
 
 - **Fixed 6-second recording window** after wake word — if you talk longer, it cuts you off. Can upgrade to silence-detection later if this bugs you.
 - **Whisper "base" model** is fast but not perfect on accents/mumbling — bump `whisper_model_size` to `"small"` in config.json for better accuracy at a small speed cost.
+- **The wake phrase is "hey jarvis," not just "Jarvis."** Training a fully custom single-word model would require a service like Picovoice (blocked, see above) or training your own openWakeWord model from scratch (a bigger project). "Hey jarvis" is a fair trade for zero cost and zero signup.
 - **PC must be on and logged in** for any of this to work — it's not a phone-reachable system.
 - **Secrets sit in plaintext `config.json`** — fine for a single-user local machine, but don't sync that file anywhere public (e.g. a public GitHub repo).
+- **openWakeWord's pretrained models are CC BY-NC-SA (non-commercial)** — fine for your personal use here, but worth knowing if this project ever gets repurposed for anything commercial.
